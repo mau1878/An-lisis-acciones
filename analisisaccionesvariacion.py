@@ -706,6 +706,114 @@ def create_period_heatmap(monthly_data, main, sec, third, color_order, analysis_
     add_watermark(ax)
     st.pyplot(fig)
 
+def _tabla_periodo(daily_data, price_col, freq, period_label):
+    """Cambio % por período (último precio del período vs. el del anterior) a partir del precio diario."""
+    df = daily_data[[price_col]].resample(freq).last()
+    df[f'Cambio {period_label} (%)'] = (
+        df[price_col].replace([np.inf, -np.inf], np.nan).pct_change(fill_method=None) * 100
+    ).replace([np.inf, -np.inf], np.nan)
+    return df
+
+
+def _cmaps_estilo_sarasa(color_order):
+    """Mismos colores que heatmap_script.py de Sarasa (rojo - gris azulado - verde, apagados);
+    el orden respeta la opción «Colores Heatmap»."""
+    base = list(ms.DIV_COLORS)
+    anual = [(0.5, 0.0, 0.0), (0.3, 0.3, 0.35), (0.05, 0.3, 0.1)]
+    if color_order != 'red_white_green':
+        base, anual = base[::-1], anual[::-1]
+    return (LinearSegmentedColormap.from_list('div_taurus', base, N=256),
+            LinearSegmentedColormap.from_list('div_taurus_anual', anual, N=256))
+
+
+def _heatmap_en_eje(ax, pivot, es_mensual, cmap, cmap_anual, yearly_series):
+    """Heatmap de un período en `ax` + columna «Año» con su propia escala (réplica de plot_heatmap_on_axis de Sarasa)."""
+    if es_mensual:
+        nombres = {1: 'Ene', 2: 'Feb', 3: 'Mar', 4: 'Abr', 5: 'May', 6: 'Jun',
+                   7: 'Jul', 8: 'Ago', 9: 'Sep', 10: 'Oct', 11: 'Nov', 12: 'Dic'}
+    else:
+        nombres = {1: 'Q1', 2: 'Q2', 3: 'Q3', 4: 'Q4'}
+    n_years = len(pivot.index)
+    base = 11.5 if n_years <= 15 else 10.0 if n_years <= 25 else 8.8 if n_years <= 35 else 7.5
+    font_size = min(12.0, max(6.0, base - (n_years - 20) * 0.085))
+    n_cols = pivot.shape[1]
+    x_labels = [nombres.get(int(c), str(c)) for c in pivot.columns]
+
+    combined = pivot.copy()
+    combined['__gap__'] = np.nan
+    combined['Año'] = yearly_series.reindex(pivot.index)
+    gap_idx, year_idx = n_cols, n_cols + 1
+    mask_main = np.zeros(combined.shape, dtype=bool)
+    mask_main[:, gap_idx] = True
+    mask_main[:, year_idx] = True
+    mask_year = np.ones(combined.shape, dtype=bool)
+    mask_year[:, year_idx] = combined['Año'].isna().values
+
+    def _norm(vals):
+        vals = vals[~np.isnan(vals)]
+        vmax = max(abs(vals.min()), abs(vals.max()), 1) if vals.size else 100
+        return TwoSlopeNorm(vmin=-min(vmax, 100), vcenter=0, vmax=vmax)  # piso físico: no se cae más de -100%
+
+    annot = {"size": font_size, "color": "#ffffff", "weight": "bold"}
+    sns.heatmap(combined, mask=mask_main, cmap=cmap, annot=True, fmt=".1f", norm=_norm(pivot.values),
+                linewidths=0.6, linecolor='#1a1a2e', ax=ax, cbar=False, annot_kws=annot,
+                yticklabels=es_mensual, xticklabels=True)
+    sns.heatmap(combined, mask=mask_year, cmap=cmap_anual, annot=True, fmt=".1f",
+                norm=_norm(combined['Año'].values.astype(float)), linewidths=0.6, linecolor='#1a1a2e',
+                ax=ax, cbar=False, annot_kws=annot, yticklabels=es_mensual, xticklabels=True)
+    for i, year in enumerate(combined.index):   # el año se repite en la columna en blanco
+        ax.text(gap_idx + 0.5, i + 0.5, str(year), color=ms.TEXT_COLOR, ha='center', va='center',
+                fontsize=max(6.0, font_size - 2), fontweight='bold')
+    ax.set_xticklabels(x_labels + ['', 'Año'], rotation=45, ha='right', color=ms.TICK_COLOR)
+    ax.set_title("Variación " + ("Mensual" if es_mensual else "Trimestral"), fontsize=15, color=ms.TEXT_COLOR, pad=12)
+    ax.grid(False)   # sin la grilla de seaborn: se vería como cruces sobre las celdas vacías
+    ax.set_xlabel("")
+    ax.set_ylabel("Año" if es_mensual else "", color=ms.TEXT_COLOR)
+    ax.tick_params(axis='y', colors=ms.TICK_COLOR, labelsize=10)
+    ax.tick_params(axis='x', colors=ms.TICK_COLOR, labelsize=10)
+    if not es_mensual:
+        ax.tick_params(axis='y', which='both', length=0)
+    ax.margins(y=0.01)
+
+
+def create_combined_heatmap(main, sec, third, color_order, daily_data, price_col, apply_ccl=False):
+    """Heatmap mensual + trimestral lado a lado en una sola imagen (estilo Sarasa), con botón de descarga."""
+    ccl_text = " - CCL aplicado" if apply_ccl else ""
+    st.subheader("Mapa de Calor Mensual + Trimestral (+ columna de cambio anual)")
+    mensual = _tabla_periodo(daily_data, price_col, 'ME', 'Mensual')
+    trimestral = _tabla_periodo(daily_data, price_col, 'QE', 'Trimestral')
+    piv_m = mensual.pivot_table(values='Cambio Mensual (%)', index=mensual.index.year,
+                                columns=mensual.index.month, aggfunc='mean')
+    piv_t = trimestral.pivot_table(values='Cambio Trimestral (%)', index=trimestral.index.year,
+                                   columns=trimestral.index.quarter, aggfunc='mean')
+    years = sorted(set(piv_m.index) | set(piv_t.index))
+    piv_m, piv_t = piv_m.reindex(years), piv_t.reindex(years)
+    yearly = calculate_yearly_changes(daily_data, price_col)
+    cmap, cmap_anual = _cmaps_estilo_sarasa(color_order)
+
+    fig = plt.figure(figsize=(16, max(8, 0.38 * len(years))), facecolor=ms.PAPER_COLOR)
+    gs = fig.add_gridspec(1, 2, width_ratios=[3, 1], wspace=0.06)
+    ax1, ax2 = fig.add_subplot(gs[0]), fig.add_subplot(gs[1])
+    ax1.set_facecolor(ms.BG_COLOR)
+    ax2.set_facecolor(ms.BG_COLOR)
+    _heatmap_en_eje(ax1, piv_m, True, cmap, cmap_anual, yearly)
+    _heatmap_en_eje(ax2, piv_t, False, cmap, cmap_anual, yearly)
+    ax2.set_ylim(ax1.get_ylim())
+
+    titulo = f"Rendimientos Históricos: {main}" + (f" / {sec}" if sec else "") + (f" / {third}" if third else "") + ccl_text
+    fig.suptitle(titulo, fontsize=20, color=ms.TEXT_COLOR, fontweight="bold", y=0.99)
+    fig.text(0.5, 0.5, "MTaurus\nX: @MTaurus_ok", ha='center', va='center', fontsize=42,
+             color=ms.WATERMARK_COLOR, rotation=45, alpha=0.085, fontweight='bold', linespacing=0.75)
+    plt.tight_layout(rect=[0, 0.03, 1, 0.96])
+
+    st.pyplot(fig)
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=180, bbox_inches="tight", facecolor=ms.PAPER_COLOR)
+    st.download_button("⬇️ Descargar heatmap (PNG)", buf.getvalue(),
+                       file_name=f"heatmap_{str(main).replace('^', '').replace('.', '_')}.png", mime="image/png")
+    plt.close(fig)
+
+
 def create_average_changes_visualization(monthly_data, metric, main, sec, third, analysis_period, period_label, apply_ccl=False):
     ccl_text = " - CCL aplicado" if apply_ccl else ""
     st.subheader(f"Cambios {metric} {period_label}es")
@@ -813,7 +921,7 @@ def analyze_streaks(monthly_data, main_ticker, period_label):
         st.write(f"Racha **{dir_str}** de **{r['length']}** {period_label.lower()}es | {r['start'].date()} → {r['end'].date()}")
 
 def create_visualizations(monthly_data, main, sec, third, metric_opt, color_ord, 
-                         anal_per, per_lbl, daily_data, price_col, apply_ccl=False):
+                         anal_per, per_lbl, daily_data, price_col, apply_ccl=False, heatmap_combinado=False):
     ccl_text = " - CCL aplicado" if apply_ccl else ""
     title_suf = f" / {sec}" if sec else ""
     title_suf += f" / {third}" if third else ""
@@ -828,7 +936,10 @@ def create_visualizations(monthly_data, main, sec, third, metric_opt, color_ord,
 
     # Llamadas a las funciones hijas (ahora con el parámetro apply_ccl)
     create_histogram_with_gaussian(monthly_data, main, sec, third, per_lbl, apply_ccl)
-    create_period_heatmap(monthly_data, main, sec, third, color_ord, anal_per, per_lbl, daily_data, price_col, apply_ccl)
+    if heatmap_combinado:
+        create_combined_heatmap(main, sec, third, color_ord, daily_data, price_col, apply_ccl)
+    else:
+        create_period_heatmap(monthly_data, main, sec, third, color_ord, anal_per, per_lbl, daily_data, price_col, apply_ccl)
     create_average_changes_visualization(monthly_data, metric_opt, main, sec, third, anal_per, per_lbl, apply_ccl)
     create_period_ranking(monthly_data, main, sec, third, anal_per, per_lbl, daily_data, price_col, apply_ccl)
     create_yearly_ranking(monthly_data, main, sec, third, per_lbl, apply_ccl)
@@ -1104,6 +1215,13 @@ def main():
              "- Mes a Mes: variación mes contra mes anterior (más detalle)\n"
              "- Trimestre a Trimestre: variación trimestre contra trimestre anterior (más estable, menos ruido)"
     )
+    heatmap_combinado = st.checkbox(
+        "Mostrar heatmap mensual y trimestral juntos",
+        value=False,
+        help="Dibuja en una sola imagen el heatmap mensual y el trimestral lado a lado (con su columna de cambio anual), "
+             "como en la app de Sarasa. Reemplaza al heatmap del período elegido; el resto de los gráficos sigue usando "
+             "el período de análisis seleccionado arriba."
+    )
     freq = 'ME' if period_choice == "Mes a Mes" else 'QE'          # ← CAMBIO AQUÍ
     per_label = "Mensual" if period_choice == "Mes a Mes" else "Trimestral"
 
@@ -1181,7 +1299,8 @@ def main():
                 df_period, main_ticker, sec_ticker, third_ticker,
                 metric_choice, cmap_key, period_choice, per_label,
                 df_daily, 'Price',
-                apply_ccl   # ← este parámetro ya está correcto
+                apply_ccl,   # ← este parámetro ya está correcto
+                heatmap_combinado
             )
 
     st.markdown("---")
