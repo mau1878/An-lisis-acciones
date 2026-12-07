@@ -733,9 +733,8 @@ def _heatmap_en_eje(ax, pivot, es_mensual, cmap, cmap_anual, yearly_series):
                    7: 'Jul', 8: 'Ago', 9: 'Sep', 10: 'Oct', 11: 'Nov', 12: 'Dic'}
     else:
         nombres = {1: 'Q1', 2: 'Q2', 3: 'Q3', 4: 'Q4'}
-    n_years = len(pivot.index)
-    base = 11.5 if n_years <= 15 else 10.0 if n_years <= 25 else 8.8 if n_years <= 35 else 7.5
-    font_size = min(12.0, max(6.0, base - (n_years - 20) * 0.085))
+    # Las filas miden siempre ~0.42" (ver create_combined_heatmap), así que el tamaño de fuente no depende de la cantidad de años
+    font_size = 12.0
     n_cols = pivot.shape[1]
     x_labels = [nombres.get(int(c), str(c)) for c in pivot.columns]
 
@@ -763,16 +762,18 @@ def _heatmap_en_eje(ax, pivot, es_mensual, cmap, cmap_anual, yearly_series):
                 ax=ax, cbar=False, annot_kws=annot, yticklabels=es_mensual, xticklabels=True)
     for i, year in enumerate(combined.index):   # el año se repite en la columna en blanco
         ax.text(gap_idx + 0.5, i + 0.5, str(year), color=ms.TEXT_COLOR, ha='center', va='center',
-                fontsize=max(6.0, font_size - 2), fontweight='bold')
+                fontsize=10, fontweight='bold')
     ax.set_xticklabels(x_labels + ['', 'Año'], rotation=45, ha='right', color=ms.TICK_COLOR)
     ax.set_title("Variación " + ("Mensual" if es_mensual else "Trimestral"), fontsize=15, color=ms.TEXT_COLOR, pad=12)
     ax.grid(False)   # sin la grilla de seaborn: se vería como cruces sobre las celdas vacías
     ax.set_xlabel("")
     ax.set_ylabel("Año" if es_mensual else "", color=ms.TEXT_COLOR)
-    ax.tick_params(axis='y', colors=ms.TICK_COLOR, labelsize=10)
-    ax.tick_params(axis='x', colors=ms.TICK_COLOR, labelsize=10)
+    ax.tick_params(axis='y', colors=ms.TICK_COLOR, labelsize=11)
+    ax.tick_params(axis='x', colors=ms.TICK_COLOR, labelsize=11)
     if not es_mensual:
         ax.tick_params(axis='y', which='both', length=0)
+    if es_mensual:
+        ax.set_yticklabels(ax.get_yticklabels(), rotation=0)   # seaborn los gira 90° si le parece que se pisan
     ax.margins(y=0.01)
 
 
@@ -791,8 +792,13 @@ def create_combined_heatmap(main, sec, third, color_order, daily_data, price_col
     yearly = calculate_yearly_changes(daily_data, price_col)
     cmap, cmap_anual = _cmaps_estilo_sarasa(color_order)
 
-    fig = plt.figure(figsize=(16, max(8, 0.38 * len(years))), facecolor=ms.PAPER_COLOR)
-    gs = fig.add_gridspec(1, 2, width_ratios=[3, 1], wspace=0.06)
+    # Márgenes en pulgadas (no en fracción de la figura): con muchos años el espacio entre el título y el heatmap
+    # no se estira, y las filas miden siempre 0.42".
+    fig_h = max(7.0, 0.42 * len(years) + 2.2)
+    top_in, bottom_in = 1.15, 0.85
+    fig = plt.figure(figsize=(16, fig_h), facecolor=ms.PAPER_COLOR)
+    gs = fig.add_gridspec(1, 2, width_ratios=[3, 1], wspace=0.06, left=0.05, right=0.995,
+                          top=1 - top_in / fig_h, bottom=bottom_in / fig_h)
     ax1, ax2 = fig.add_subplot(gs[0]), fig.add_subplot(gs[1])
     ax1.set_facecolor(ms.BG_COLOR)
     ax2.set_facecolor(ms.BG_COLOR)
@@ -801,10 +807,9 @@ def create_combined_heatmap(main, sec, third, color_order, daily_data, price_col
     ax2.set_ylim(ax1.get_ylim())
 
     titulo = f"Rendimientos Históricos: {main}" + (f" / {sec}" if sec else "") + (f" / {third}" if third else "") + ccl_text
-    fig.suptitle(titulo, fontsize=20, color=ms.TEXT_COLOR, fontweight="bold", y=0.99)
+    fig.suptitle(titulo, fontsize=20, color=ms.TEXT_COLOR, fontweight="bold", y=1 - 0.2 / fig_h, va="top")
     fig.text(0.5, 0.5, "MTaurus\nX: @MTaurus_ok", ha='center', va='center', fontsize=42,
              color=ms.WATERMARK_COLOR, rotation=45, alpha=0.085, fontweight='bold', linespacing=0.75)
-    plt.tight_layout(rect=[0, 0.03, 1, 0.96])
 
     st.pyplot(fig)
     buf = io.BytesIO()
