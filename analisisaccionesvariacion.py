@@ -763,13 +763,14 @@ def _heatmap_en_eje(ax, pivot, es_mensual, cmap, cmap_anual, yearly_series):
     for i, year in enumerate(combined.index):   # el año se repite en la columna en blanco
         ax.text(gap_idx + 0.5, i + 0.5, str(year), color=ms.TEXT_COLOR, ha='center', va='center',
                 fontsize=10, fontweight='bold')
-    ax.set_xticklabels(x_labels + ['', 'Año'], rotation=45, ha='right', color=ms.TICK_COLOR)
-    ax.set_title("Variación " + ("Mensual" if es_mensual else "Trimestral"), fontsize=15, color=ms.TEXT_COLOR, pad=12)
+    ax.set_xticklabels(x_labels + ['', 'Año'], rotation=0, ha='center', color=ms.TICK_COLOR)
+    ax.xaxis.set_tick_params(top=True, labeltop=True, labelrotation=0)   # mes/trimestre también arriba de todo
+    ax.set_title("Variación " + ("Mensual" if es_mensual else "Trimestral"), fontsize=15, color=ms.TEXT_COLOR, pad=30)
     ax.grid(False)   # sin la grilla de seaborn: se vería como cruces sobre las celdas vacías
     ax.set_xlabel("")
     ax.set_ylabel("Año" if es_mensual else "", color=ms.TEXT_COLOR)
     ax.tick_params(axis='y', colors=ms.TICK_COLOR, labelsize=11)
-    ax.tick_params(axis='x', colors=ms.TICK_COLOR, labelsize=11)
+    ax.tick_params(axis='x', colors=ms.TICK_COLOR, labelsize=11, labelcolor=ms.TICK_COLOR)
     if not es_mensual:
         ax.tick_params(axis='y', which='both', length=0)
     if es_mensual:
@@ -795,7 +796,7 @@ def create_combined_heatmap(main, sec, third, color_order, daily_data, price_col
     # Márgenes en pulgadas (no en fracción de la figura): con muchos años el espacio entre el título y el heatmap
     # no se estira, y las filas miden siempre 0.42".
     fig_h = max(7.0, 0.42 * len(years) + 2.2)
-    top_in, bottom_in = 1.15, 0.85
+    top_in, bottom_in = 1.85, 0.6
     fig = plt.figure(figsize=(16, fig_h), facecolor=ms.PAPER_COLOR)
     gs = fig.add_gridspec(1, 2, width_ratios=[3, 1], wspace=0.06, left=0.05, right=0.995,
                           top=1 - top_in / fig_h, bottom=bottom_in / fig_h)
