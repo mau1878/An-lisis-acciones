@@ -1,4 +1,5 @@
 import streamlit as st
+import mtaurus_style as ms  # tema Taurus compartido (paleta + tipografía); mismo que el repo Sarasa
 import yfinance as yf
 from merval_msci import empalmar_merval, a_escala_msci, _status as _msci_status
 import pandas as pd
@@ -29,53 +30,52 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
+ms.inject_streamlit_font(st)  # tipografía Saira para los gráficos plotly en el navegador
 
 # ─── DARK MODE GLOBAL ───
 plt.style.use('dark_background')
 
 sns.set_theme(style="darkgrid", rc={
-    "axes.facecolor": "#0e1117",
-    "figure.facecolor": "#0e1117",
-    "grid.color": "#444444",
-    "text.color": "white",
-    "axes.labelcolor": "white",
-    "xtick.color": "white",
-    "ytick.color": "white",
-    "legend.facecolor": "#0e1117",
-    "legend.edgecolor": "#555555",
+    "axes.facecolor": ms.BG_COLOR,
+    "figure.facecolor": ms.PAPER_COLOR,
+    "grid.color": ms.GRID_COLOR,
+    "text.color": ms.TEXT_COLOR,
+    "axes.labelcolor": ms.TEXT_COLOR,
+    "xtick.color": ms.TICK_COLOR,
+    "ytick.color": ms.TICK_COLOR,
+    "legend.facecolor": ms.BG_COLOR,
+    "legend.edgecolor": ms.GRID_COLOR,
 })
 
 plt.rcParams.update({
-    'figure.facecolor': '#0e1117',
-    'axes.facecolor': '#0e1117',
-    'axes.edgecolor': '#666666',
-    'axes.labelcolor': 'white',
-    'xtick.color': 'white',
-    'ytick.color': 'white',
-    'text.color': 'white',
-    'grid.color': '#444444',
+    'figure.facecolor': ms.PAPER_COLOR,
+    'axes.facecolor': ms.BG_COLOR,
+    'axes.edgecolor': ms.GRID_COLOR,
+    'axes.labelcolor': ms.TEXT_COLOR,
+    'xtick.color': ms.TICK_COLOR,
+    'ytick.color': ms.TICK_COLOR,
+    'text.color': ms.TEXT_COLOR,
+    'grid.color': ms.GRID_COLOR,
 })
+ms.reapply_matplotlib_font()  # seaborn.set_theme() pisa la tipografía: se vuelve a fijar Saira
 
 def apply_dark_theme(ax):
-    ax.set_facecolor('#0e1117')
-    ax.figure.patch.set_facecolor('#0e1117')
-    ax.tick_params(colors='white')
-    ax.xaxis.label.set_color('white')
-    ax.yaxis.label.set_color('white')
-    ax.title.set_color('white')
-    ax.grid(True, color='#444444', alpha=0.5)
+    ax.set_facecolor(ms.BG_COLOR)
+    ax.figure.patch.set_facecolor(ms.PAPER_COLOR)
+    ax.tick_params(colors=ms.TICK_COLOR)
+    ax.xaxis.label.set_color(ms.TEXT_COLOR)
+    ax.yaxis.label.set_color(ms.TEXT_COLOR)
+    ax.title.set_color(ms.TEXT_COLOR)
+    ax.grid(True, color=ms.GRID_COLOR)
     if ax.get_legend():
         legend = ax.get_legend()
-        legend.get_frame().set_facecolor('#0e1117')
-        legend.get_frame().set_edgecolor('#555555')
+        legend.get_frame().set_facecolor(ms.BG_COLOR)
+        legend.get_frame().set_edgecolor(ms.GRID_COLOR)
         for text in legend.get_texts():
-            text.set_color('white')
+            text.set_color(ms.TEXT_COLOR)
 
 def add_watermark(ax, fontsize=28, alpha=0.25):
-    ax.text(0.5, 0.5, "MTaurus - X: MTaurus_ok",
-            fontsize=fontsize, color='white', alpha=alpha,
-            ha='center', va='center', rotation=-42,
-            transform=ax.transAxes, fontweight='bold', zorder=999)
+    ms.add_watermark_mpl(ax)  # estilo Sarasa (diagonal, "MTaurus / X: @MTaurus_ok")
 
 def get_custom_cmap(color_order='red_white_green'):
     if color_order == 'red_white_green':
@@ -601,8 +601,7 @@ def create_drawdown_visualization(prices, main_ticker, second=None, third=None, 
                   title=title, template='plotly_dark',
                   labels={'value': 'Drawdown (%)'})
     fig.update_traces(line_color='crimson', fillcolor='rgba(220,20,60,0.3)')
-    fig.add_annotation(text="MTaurus - X: MTaurus_ok", xref="paper", yref="paper",
-                       x=0.5, y=0.5, showarrow=False, font_size=38, opacity=0.22, textangle=-42)
+    ms.style_plotly(fig)
     st.plotly_chart(fig, use_container_width=True)
 
 # ─── VISUALIZACIONES ───
@@ -685,10 +684,10 @@ def create_period_heatmap(monthly_data, main, sec, third, color_order, analysis_
     cax2 = divider.append_axes("right", size="3%", pad=0.9)
 
     sns.heatmap(combined, mask=mask_main, cmap=get_custom_cmap(color_order), annot=True, fmt=".1f",
-                norm=period_norm, linewidths=0.5, linecolor='#0e1117', ax=ax, cbar_ax=cax1,
+                norm=period_norm, linewidths=0.5, linecolor=ms.BG_COLOR, ax=ax, cbar_ax=cax1,
                 cbar_kws={'label': f'Cambio {period_label} (%)'})
     sns.heatmap(combined, mask=mask_year, cmap=get_yearly_cmap(color_order), annot=True, fmt=".1f",
-                norm=year_norm, linewidths=0.5, linecolor='#0e1117',
+                norm=year_norm, linewidths=0.5, linecolor=ms.BG_COLOR,
                 ax=ax, cbar_ax=cax2, cbar_kws={'label': 'Cambio Anual (%)'})
 
     ax.set_xticklabels([names[i-1] for i in pivot.columns] + ['', 'Año'], rotation=45)
@@ -697,13 +696,13 @@ def create_period_heatmap(monthly_data, main, sec, third, color_order, analysis_
 
     # Repetir el año dentro de la columna en blanco, para no tener que mirar hasta la izquierda
     for i, year in enumerate(combined.index):
-        ax.text(gap_col_idx + 0.5, i + 0.5, str(year), color='white', ha='center', va='center',
+        ax.text(gap_col_idx + 0.5, i + 0.5, str(year), color=ms.TEXT_COLOR, ha='center', va='center',
                 fontsize=9, fontweight='bold')
 
     for cax in (cax1, cax2):
-        cax.tick_params(colors='white')
-        cax.yaxis.label.set_color('white')
-        cax.set_facecolor('#0e1117')
+        cax.tick_params(colors=ms.TICK_COLOR)
+        cax.yaxis.label.set_color(ms.TEXT_COLOR)
+        cax.set_facecolor(ms.BG_COLOR)
     add_watermark(ax)
     st.pyplot(fig)
 
@@ -824,9 +823,7 @@ def create_visualizations(monthly_data, main, sec, third, metric_opt, color_ord,
                        title=f"Variaciones {per_lbl}es - {main}{title_suf}{ccl_text}",
                        template='plotly_dark')
     fig_line.update_traces(mode='lines+markers')
-    fig_line.add_annotation(text="MTaurus - X: MTaurus_ok", xref="paper", yref="paper", 
-                            x=0.5, y=0.5, showarrow=False, font_size=34, 
-                            opacity=0.22, textangle=-42)
+    ms.style_plotly(fig_line)
     st.plotly_chart(fig_line, use_container_width=True)
 
     # Llamadas a las funciones hijas (ahora con el parámetro apply_ccl)
